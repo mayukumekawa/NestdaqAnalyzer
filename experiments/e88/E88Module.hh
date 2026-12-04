@@ -90,6 +90,8 @@ class E88Module : public monitor::Module {
   const TH1D* SideHits(int plane, int side) const { return fPlanes[plane].sideHits[side]; }
   const TH1D* MrpcMinusSc() const { return fMrpcMinusSc; }
   const TH1D* ScMrpcTf() const { return fScMrpcTf; }
+  // SC pair segment (SC1 then SC2) x MRPC pair segment for pairs whose mean times differ by a value in e88sw_mrpc.
+  const TH2D* ScMrpcCorrelation() const { return fScMrpcCorrelation; }
   const TH1D* T1Leading(std::uint32_t fem, int channel) const;
   const TH2D* TotVsT1Leading(std::uint32_t fem, int channel) const;
   // SC module zero selects SC1 and module one selects SC2
@@ -195,6 +197,10 @@ class E88Module : public monitor::Module {
   // SC and MRPC pairs (the selection of the SC and MRPC coincidence filter): MRPC pair - SC pair mean time and counts.
   TH1D* fMrpcMinusSc = nullptr;
   TH1D* fScMrpcTf = nullptr;  // bins: time frames, with an SC pair and an MRPC pair, with a coincidence
+  TH2D* fScMrpcCorrelation = nullptr;
+  std::vector<int> fCorrelationOffset;  // per plane: first bin index of its segments in the correlation, -1: not used
+  std::vector<std::pair<double, int>> fScPairBins;    // (mean time, correlation x index) of the current time frame
+  std::vector<std::pair<double, int>> fMrpcPairBins;  // (mean time, correlation y index) of the current time frame
   double fScMrpcWindow[2] = {-50, 50};
   bool fHaveScMrpcWindow = false;
   TH1D* fB2ttMinusT1 = nullptr;

@@ -271,6 +271,31 @@ void E88Module::Book(monitor::HistRegistry& r) {
       fScMrpcWindow[0] = fConfig.settings.Number("e88sw_mrpc", 0, -50);
       fScMrpcWindow[1] = fConfig.settings.Number("e88sw_mrpc", 1, 50);
     }
+
+    // Correlation of the segments: SC planes side by side on x (SC1 then SC2), MRPC planes on y, both in the order of the
+    // detector definition. Only planes read at both ends form pairs.
+    const auto& planes = fConfig.detectors.planes;
+    fCorrelationOffset.assign(planes.size(), -1);
+    int nx = 0, ny = 0;
+    std::string xTitle, yTitle;
+    for (std::size_t i = 0; i < planes.size(); ++i) {
+      if (fPlanes[i].pairWindow <= 0) continue;
+      int* n = planes[i].detector == "SC" ? &nx : planes[i].detector == "MRPC" ? &ny : nullptr;
+      if (!n) continue;
+      std::string& axis = n == &nx ? xTitle : yTitle;
+      axis += (axis.empty() ? "" : ", ") + DisplayFolder(planes[i]) + " " + std::to_string(*n) + "-" +
+              std::to_string(*n + planes[i].nSegments - 1);
+      fCorrelationOffset[i] = *n;
+      *n += planes[i].nSegments;
+    }
+    if (nx > 0 && ny > 0) {
+      fScMrpcCorrelation = r.Book2D(sm, "sc_vs_mrpc_segment",
+                                    "SC pair vs MRPC pair (mean time difference in e88sw_mrpc);SC segment (" + xTitle +
+                                        ");MRPC segment (" + yTitle + ");pairs",
+                                    nx, 0, nx, ny, 0, ny);
+      fScMrpcCorrelation->SetOption("COLZ");
+      fScMrpcCorrelation->SetStats(false);
+    }
   }
 
   for (auto& state : fMrpcScChannels) {
@@ -405,6 +430,8 @@ void E88Module::Process(const format::TimeFrameView& tf, const monitor::FrameCon
   }
   fOrigins.clear();
   fMrpcPairs.clear();
+  fScPairBins.clear();
+  fMrpcPairBins.clear();
   fT1Times.clear();
   fRecordTimes.clear();
   for (auto& frames : fLeadingFrames) frames.second = LeadingFrames{};
@@ -452,6 +479,9 @@ void E88Module::Process(const format::TimeFrameView& tf, const monitor::FrameCon
           if (planes[pi].layer == 0 && planes[pi].module >= 0 && planes[pi].module < 2)
             scOrigins[planes[pi].module].push_back(mean);
         } else if (planes[pi].detector == "MRPC") fMrpcPairs.push_back(0.5 * (ha.t + b[best].t));
+        if (fScMrpcCorrelation && fCorrelationOffset[pi] >= 0) {
+          (isSc ? fScPairBins : fMrpcPairBins).emplace_back(0.5 * (ha.t + b[best].t), fCorrelationOffset[pi] + seg);
+        }
       }
     }
   }
@@ -475,6 +505,15 @@ void E88Module::Process(const format::TimeFrameView& tf, const monitor::FrameCon
       }
     }
     if (coincidence) fScMrpcTf->Fill(3);
+  }
+
+  // Segment correlation: every SC pair and MRPC pair of this time frame with MRPC - SC mean time in e88sw_mrpc.
+  if (fScMrpcCorrelation && !fScPairBins.empty() && !fMrpcPairBins.empty()) {
+    std::sort(fScPairBins.begin(), fScPairBins.end());
+    for (const auto& [m, y] : fMrpcPairBins) {
+      auto it = std::lower_bound(fScPairBins.begin(), fScPairBins.end(), std::make_pair(m - fScMrpcWindow[1], -1));
+      for (; it != fScPairBins.end() && it->first <= m - fScMrpcWindow[0]; ++it) fScMrpcCorrelation->Fill(it->second, y);
+    }
   }
 
   // Selection of the SC coincidence filter: any SC pair in this time frame.

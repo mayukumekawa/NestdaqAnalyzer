@@ -386,6 +386,14 @@ void TestScMrpc() {
   CHECK_EQ(c->GetBinContent(2), 2.0);                    // with an SC pair and an MRPC pair (tf0, tf1)
   CHECK_EQ(c->GetBinContent(3), 1.0);                    // with a coincidence (tf0)
   CHECK(std::string(e->MrpcMinusSc()->GetName()) == "mrpc_minus_sc_pair");
+  // Segment correlation: SC segments 0-1 on x, MRPC segment 0 on y; only the coincidence of tf0 (SC 0, MRPC 0).
+  const TH2D* s = e->ScMrpcCorrelation();
+  CHECK(s != nullptr);
+  CHECK_EQ(s->GetNbinsX(), 2);
+  CHECK_EQ(s->GetNbinsY(), 1);
+  CHECK_EQ(s->GetEntries(), 1.0);
+  CHECK_EQ(s->GetBinContent(1, 1), 1.0);
+  CHECK(std::string(s->GetName()) == "sc_vs_mrpc_segment");
   engine.EndRun();
 }
 
